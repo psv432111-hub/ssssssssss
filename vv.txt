@@ -1,0 +1,242 @@
+-- == STAY ALIVE ESP by AI Assistant ==
+-- Скрипт для Delta Executor
+-- Подсвечивает NPC (монстров) красным, а игроков синим
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Настройки цветов и подсветки
+local CONFIG = {
+    NPCColor = Color3.fromRGB(255, 0, 0),      -- Красный для NPC
+    PlayerColor = Color3.fromRGB(0, 150, 255), -- Синий для игроков
+    FillTransparency = 0.5,
+    OutlineTransparency = 0.1,
+    UpdateInterval = 2, -- Как часто обновлять список NPC (в секундах)
+}
+
+local espEnabled = false
+local npcHighlights = {}
+local playerHighlights = {}
+
+-- Функция для создания подсветки
+local function createHighlight(model, color)
+    if not model or not model:IsA("Model") or not model:FindFirstChild("Humanoid") then
+        return nil
+    end
+    -- Не подсвечиваем самого себя
+    if model == LocalPlayer.Character then
+        return nil
+    end
+
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "StayAliveESP"
+    highlight.FillColor = color
+    highlight.OutlineColor = color
+    highlight.FillTransparency = CONFIG.FillTransparency
+    highlight.OutlineTransparency = CONFIG.OutlineTransparency
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Adornee = model
+    highlight.Parent = model
+    return highlight
+end
+
+-- Функция для удаления всех подсветок
+local function clearAllHighlights()
+    for _, hl in pairs(npcHighlights) do
+        if hl and hl.Parent then hl:Destroy() end
+    end
+    for _, hl in pairs(playerHighlights) do
+        if hl and hl.Parent then hl:Destroy() end
+    end
+    npcHighlights = {}
+    playerHighlights = {}
+end
+
+-- Функция для обновления подсветки (NPC и игроки)
+local function updateESP()
+    if not espEnabled then
+        clearAllHighlights()
+        return
+    end
+
+    -- 1. Подсветка игроков (синий)
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            if not playerHighlights[player] or not playerHighlights[player].Parent then
+                playerHighlights[player] = createHighlight(player.Character, CONFIG.PlayerColor)
+            end
+        end
+    end
+
+    -- 2. Подсветка NPC (красный)
+    -- Ищем модели с Humanoid, которые не являются персонажами игроков
+    local currentNPCs = {}
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("Model") and obj:FindFirstChild("Humanoid") then
+            -- Проверяем, не является ли эта модель персонажем игрока
+            local isPlayerCharacter = false
+            for _, player in ipairs(Players:GetPlayers()) do
+                if player.Character == obj then
+                    isPlayerCharacter = true
+                    break
+                end
+            end
+
+            if not isPlayerCharacter and obj ~= LocalPlayer.Character then
+                currentNPCs[obj] = true
+                if not npcHighlights[obj] or not npcHighlights[obj].Parent then
+                    npcHighlights[obj] = createHighlight(obj, CONFIG.NPCColor)
+                end
+            end
+        end
+    end
+
+    -- Удаляем подсветку с NPC, которых больше нет
+    for npc, hl in pairs(npcHighlights) do
+        if not currentNPCs[npc] then
+            if hl and hl.Parent then hl:Destroy() end
+            npcHighlights[npc] = nil
+        end
+    end
+end
+
+-- Периодическое обновление для поиска новых NPC
+task.spawn(function()
+    while true do
+        task.wait(CONFIG.UpdateInterval)
+        if espEnabled then
+            updateESP()
+        end
+    end
+end)
+
+-- == СОЗДАНИЕ GUI ==
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "StayAliveESP_GUI"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = PlayerGui
+
+-- Основное окно
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 220, 0, 140)
+mainFrame.Position = UDim2.new(0.5, -110, 0.3, -70)
+mainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true -- Встроенное перетаскивание
+mainFrame.Parent = screenGui
+
+-- Закругленные углы и обводка
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = mainFrame
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(60, 60, 70)
+stroke.Thickness = 1.5
+stroke.Parent = mainFrame
+
+-- Заголовок
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -40, 0, 30)
+title.Position = UDim2.new(0, 10, 0, 5)
+title.BackgroundTransparency = 1
+title.Text = "STAY ALIVE ESP"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextSize = 14
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = mainFrame
+
+-- Кнопка закрытия (сворачивания)
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 30, 0, 30)
+closeBtn.Position = UDim2.new(1, -35, 0, 5)
+closeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.TextSize = 14
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.BorderSizePixel = 0
+closeBtn.Parent = mainFrame
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 6)
+closeCorner.Parent = closeBtn
+
+-- Кнопка переключения ESP
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(1, -20, 0, 50)
+toggleBtn.Position = UDim2.new(0, 10, 0, 50)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 200)
+toggleBtn.Text = "ESP: ВЫКЛ"
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.TextSize = 16
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Parent = mainFrame
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 8)
+toggleCorner.Parent = toggleBtn
+
+-- Маленькая кнопка для восстановления окна
+local reopenBtn = Instance.new("TextButton")
+reopenBtn.Size = UDim2.new(0, 60, 0, 40)
+reopenBtn.Position = UDim2.new(0, 10, 0, 10)
+reopenBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 200)
+reopenBtn.Text = "ESP"
+reopenBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+reopenBtn.TextSize = 16
+reopenBtn.Font = Enum.Font.GothamBold
+reopenBtn.BorderSizePixel = 0
+reopenBtn.Visible = false -- Изначально скрыта
+reopenBtn.Parent = screenGui
+
+local reopenCorner = Instance.new("UICorner")
+reopenCorner.CornerRadius = UDim.new(0, 8)
+reopenCorner.Parent = reopenBtn
+
+-- == ЛОГИКА GUI ==
+
+-- Переключение ESP
+toggleBtn.MouseButton1Click:Connect(function()
+    espEnabled = not espEnabled
+    if espEnabled then
+        toggleBtn.Text = "ESP: ВКЛ"
+        toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 180, 100)
+        updateESP() -- Сразу применяем подсветку
+    else
+        toggleBtn.Text = "ESP: ВЫКЛ"
+        toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 200)
+        clearAllHighlights()
+    end
+end)
+
+-- Сворачивание окна
+closeBtn.MouseButton1Click:Connect(function()
+    mainFrame.Visible = false
+    reopenBtn.Visible = true
+end)
+
+-- Разворачивание окна
+reopenBtn.MouseButton1Click:Connect(function()
+    mainFrame.Visible = true
+    reopenBtn.Visible = false
+end)
+
+-- Очистка при удалении GUI
+screenGui.AncestryChanged:Connect(function()
+    if not screenGui.Parent then
+        clearAllHighlights()
+    end
+end)
+
+print("STAY ALIVE ESP успешно загружен!")
